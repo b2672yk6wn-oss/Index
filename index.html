@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Дартс — турнир</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root {
+  --bg: var(--tg-theme-bg-color, #ffffff);
+  --bg2: var(--tg-theme-secondary-bg-color, #f4f4f5);
+  --text: var(--tg-theme-text-color, #111111);
+  --hint: var(--tg-theme-hint-color, #888888);
+  --btn: var(--tg-theme-button-color, #3390ec);
+  --btn-text: var(--tg-theme-button-text-color, #ffffff);
+  --accent: var(--btn);
+  --border: rgba(0,0,0,0.10);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --green: #1a8a35;
+  --green-bg: rgba(52,199,89,0.13);
+  --red: #c0392b;
+  --red-bg: rgba(255,59,48,0.11);
+  --gold: #8a6200;
+  --gold-bg: rgba(255,196,0,0.16);
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:14px;min-height:100vh;padding-bottom:env(safe-area-inset-bottom,20px)}
+
+/* TABBAR */
+.tabbar{position:sticky;top:0;z-index:100;background:var(--bg);border-bottom:0.5px solid var(--border);display:flex;overflow-x:auto;scrollbar-width:none;padding:0 8px;gap:2px}
+.tabbar::-webkit-scrollbar{display:none}
+.tab{flex-shrink:0;padding:10px 12px;font-size:13px;font-weight:500;color:var(--hint);border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* STAGE */
+.stage{display:none;padding:12px}
+.stage.visible{display:block}
+
+/* SECTION */
+.sec{margin-bottom:16px}
+.sec-lbl{font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--hint);padding:0 4px 6px}
+
+/* CARD */
+.card{background:var(--bg2);border-radius:var(--radius);overflow:hidden}
+
+/* BADGES */
+.badge{display:inline-block;font-size:10px;font-weight:600;padding:2px 7px;border-radius:20px;white-space:nowrap}
+.b-adv{background:var(--green-bg);color:var(--green)}
+.b-out{background:var(--red-bg);color:var(--red)}
+.b-gold{background:var(--gold-bg);color:var(--gold)}
+.b-bronze{background:rgba(120,120,128,.14);color:#555}
+
+/* STANDINGS */
+.standings{width:100%;border-collapse:collapse;font-size:13px}
+.standings th{text-align:center;font-size:11px;font-weight:600;color:var(--hint);padding:8px 5px;border-bottom:0.5px solid var(--border)}
+.standings th.L{text-align:left;padding-left:12px}
+.standings td{text-align:center;padding:9px 5px;border-bottom:0.5px solid var(--border);color:var(--text)}
+.standings td.L{text-align:left;padding-left:12px}
+.standings tr:last-child td{border-bottom:none}
+.s-pos{color:var(--hint);font-weight:500}
+.s-name{font-weight:500}
+.s-pts{font-weight:700;color:var(--accent)}
+.s-out{color:var(--hint);text-decoration:line-through}
+
+/* PLAYERS SETUP */
+.players-edit{padding:12px;display:flex;flex-direction:column;gap:8px}
+.player-row{display:flex;align-items:center;gap:8px}
+.player-num{width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--btn-text);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.player-input{flex:1;height:36px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--bg);color:var(--text);font-size:14px;padding:0 10px;outline:none}
+.player-input:focus{border-color:var(--accent)}
+
+/* ACTION BTN */
+.action-btn{width:100%;height:44px;border-radius:var(--radius);border:none;background:var(--btn);color:var(--btn-text);font-size:15px;font-weight:600;cursor:pointer;transition:opacity .15s}
+.action-btn:active{opacity:.8}
+.action-btn.secondary{background:var(--bg2);color:var(--text);border:0.5px solid var(--border)}
+
+/* MATCH LIST ITEM */
+.match-item{display:flex;align-items:center;padding:10px 12px;gap:8px;border-bottom:0.5px solid var(--border);cursor:pointer;transition:background .1s}
+.match-item:last-child{border-bottom:none}
+.match-item:active{background:rgba(0,0,0,.04)}
+.match-item .mp{flex:1;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.match-item .mp.r{text-align:right}
+.match-item .ms{font-size:14px;font-weight:700;color:var(--accent);min-width:40px;text-align:center;flex-shrink:0}
+.match-item .arrow{color:var(--hint);font-size:12px;flex-shrink:0}
+.round-lbl{font-size:11px;font-weight:600;color:var(--hint);padding:8px 12px 4px;text-transform:uppercase;letter-spacing:.04em}
+
+/* PROTOCOL MODAL */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;overflow-y:auto}
+.modal-overlay.open{display:flex;flex-direction:column}
+.modal-box{background:var(--bg);border-radius:var(--radius) var(--radius) 0 0;margin-top:auto;padding:16px;flex-shrink:0}
+.modal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.modal-title{font-size:16px;font-weight:600}
+.modal-close{width:32px;height:32px;border-radius:50%;background:var(--bg2);border:none;cursor:pointer;font-size:18px;color:var(--hint);display:flex;align-items:center;justify-content:center}
+.modal-players{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;gap:8px}
+.modal-pname{flex:1;font-size:14px;font-weight:600;text-align:center}
+.modal-vs{font-size:12px;color:var(--hint);flex-shrink:0}
+.match-result-badge{text-align:center;padding:6px 0 12px;font-size:13px;font-weight:600;color:var(--accent)}
+
+/* SET TABLE */
+.set-table{width:100%;border-collapse:collapse;margin-bottom:16px}
+.set-table th{font-size:11px;font-weight:600;color:var(--hint);padding:6px 4px;text-align:center;border-bottom:0.5px solid var(--border)}
+.set-table th.L{text-align:left;padding-left:0}
+.set-table td{padding:6px 4px;text-align:center;border-bottom:0.5px solid var(--border);vertical-align:middle}
+.set-table td.L{text-align:left;padding-left:0;font-size:12px;color:var(--hint);font-weight:500}
+.set-table tr:last-child td{border-bottom:none}
+.throw-grid{display:flex;gap:4px;justify-content:center}
+.throw-inp{width:38px;height:30px;border:1px solid var(--border);border-radius:6px;background:var(--bg);color:var(--text);font-size:13px;font-weight:600;text-align:center;outline:none;-moz-appearance:textfield;appearance:textfield}
+.throw-inp:focus{border-color:var(--accent)}
+.throw-inp::-webkit-outer-spin-button,.throw-inp::-webkit-inner-spin-button{-webkit-appearance:none}
+.set-sum{font-size:14px;font-weight:700;min-width:36px}
+.set-winner{font-size:11px;font-weight:600;padding:2px 6px;border-radius:10px}
+.sw-a{background:var(--green-bg);color:var(--green)}
+.sw-b{background:var(--red-bg);color:var(--red)}
+.set-row-win-a td{background:rgba(52,199,89,.06)}
+.set-row-win-b td{background:rgba(255,59,48,.05)}
+.set-row-disabled td{opacity:.4}
+
+/* HINT */
+.hint{font-size:12px;color:var(--hint);padding:4px 4px 0}
+
+/* FINAL MATCH */
+.final-player{flex:1;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.final-player.r{text-align:right}
+.result-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:0.5px solid var(--border)}
+.result-row:last-child{border-bottom:none}
+.medal{font-size:20px;width:28px;text-align:center;flex-shrink:0}
+.result-name{font-size:14px;font-weight:600}
+.empty-hint{padding:16px 12px;font-size:13px;color:var(--hint);text-align:center}
+</style>
+</head>
+<body>
+
+<div class="tabbar">
+  <button class="tab active" onclick="showStage(0)">Игроки</button>
+  <button class="tab" onclick="showStage(1)">Группа 1</button>
+  <button class="tab" onclick="showStage(2)">Группа 2</button>
+  <button class="tab" onclick="showStage(3)">Финалы</button>
+</div>
+
+<!-- S0: PLAYERS -->
+<div class="stage visible" id="stage0">
+  <div class="sec">
+    <div class="sec-lbl">Имена игроков</div>
+    <div class="card"><div class="players-edit" id="players-edit"></div></div>
+  </div>
+  <div style="padding:0 0 8px"><button class="action-btn" onclick="startTournament()">Начать турнир →</button></div>
+  <div class="hint">После старта имена изменить нельзя</div>
+</div>
+
+<!-- S1: GROUP 1 -->
+<div class="stage" id="stage1">
+  <div class="sec">
+    <div class="sec-lbl">Матчи — 1-й этап</div>
+    <div class="card" id="matches1-card"></div>
+  </div>
+  <div class="sec">
+    <div class="sec-lbl">Таблица</div>
+    <div class="card">
+      <table class="standings">
+        <thead><tr><th class="L">#</th><th class="L">Игрок</th><th>И</th><th>В</th><th>П</th><th>Очки</th><th>Статус</th></tr></thead>
+        <tbody id="standings1-body"></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="hint">4 лучших переходят во 2-й этап. Победа = 3 очка, поражение = 1.</div>
+</div>
+
+<!-- S2: GROUP 2 -->
+<div class="stage" id="stage2">
+  <div class="sec">
+    <div class="sec-lbl">Матчи — 2-й этап</div>
+    <div class="card" id="matches2-card"></div>
+  </div>
+  <div class="sec">
+    <div class="sec-lbl">Таблица</div>
+    <div class="card">
+      <table class="standings">
+        <thead><tr><th class="L">#</th><th class="L">Игрок</th><th>И</th><th>В</th><th>П</th><th>Очки</th><th>Статус</th></tr></thead>
+        <tbody id="standings2-body"></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="hint">Топ-2 → финал за 1–2 место. Остальные → матч за 3–4 место.</div>
+</div>
+
+<!-- S3: FINALS -->
+<div class="stage" id="stage3">
+  <div class="sec">
+    <div class="sec-lbl">Финал за 1–2 место</div>
+    <div class="card" id="final1-card">
+      <div class="match-item" onclick="openProtocol('final','f1')">
+        <div class="mp" id="f1p1">—</div>
+        <div class="ms" id="f1score">— : —</div>
+        <div class="mp r" id="f1p2">—</div>
+        <div class="arrow">›</div>
+      </div>
+    </div>
+  </div>
+  <div class="sec">
+    <div class="sec-lbl">Матч за 3–4 место</div>
+    <div class="card" id="final2-card">
+      <div class="match-item" onclick="openProtocol('final','f2')">
+        <div class="mp" id="f2p1">—</div>
+        <div class="ms" id="f2score">— : —</div>
+        <div class="mp r" id="f2p2">—</div>
+        <div class="arrow">›</div>
+      </div>
+    </div>
+  </div>
+  <div class="sec">
+    <div class="sec-lbl">Итоговые места</div>
+    <div class="card" id="final-results"><div class="empty-hint">Сыграйте финальные матчи</div></div>
+  </div>
+</div>
+
+<!-- PROTOCOL MODAL -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal-box" id="modal-box">
+    <div class="modal-header">
+      <div class="modal-title" id="modal-title">Протокол матча</div>
+      <button class="modal-close" onclick="closeProtocol()">✕</button>
+    </div>
+    <div class="modal-players">
+      <div class="modal-pname" id="modal-p1">—</div>
+      <div class="modal-vs">vs</div>
+      <div class="modal-pname" id="modal-p2">—</div>
+    </div>
+    <div class="match-result-badge" id="modal-result"></div>
+    <table class="set-table" id="sets-table"></table>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <button class="action-btn secondary" onclick="exportPDF()">📄 Скачать PDF-протокол</button>
+      <button class="action-btn" onclick="closeProtocol()">Сохранить и закрыть</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if(tg){tg.ready();tg.expand();}
+
+/* ══════════════════════════════════
+   STATE
+══════════════════════════════════ */
+let PLAYERS = ['Игрок 1','Игрок 2','Игрок 3','Игрок 4','Игрок 5'];
+let g2players = [];
+let started = false;
+
+// protocols[matchId] = { pa, pb, sets: [[a1,a2,a3,b1,b2,b3], ...5 sets] }
+const protocols = {};
+
+// current open modal
+let modalCtx = null; // {group, round, idx, pa, pb, mid}
+
+/* ══════════════════════════════════
+   PLAYERS SETUP
+══════════════════════════════════ */
+function renderPlayersEdit(){
+  const el = document.getElementById('players-edit');
+  el.innerHTML = '';
+  PLAYERS.forEach((name,i)=>{
+    const row = document.createElement('div');
+    row.className = 'player-row';
+    row.innerHTML = `<div class="player-num">${i+1}</div>
+      <input class="player-input" id="pname${i}" type="text" value="${name}" maxlength="20" placeholder="Имя игрока ${i+1}">`;
+    el.appendChild(row);
+  });
+}
+
+function startTournament(){
+  PLAYERS = Array.from({length:5},(_,i)=>{
+    const v = document.getElementById('pname'+i)?.value.trim();
+    return v||'Игрок '+(i+1);
+  });
+  started = true;
+  buildMatchList('matches1-card','g1',PLAYERS,'g1');
+  buildMatchList('matches2-card','g2',['—','—','—','—'],'g2');
+  refreshStandings1();
+  refreshStandings2();
+  showStage(1);
+  if(tg) tg.HapticFeedback?.impactOccurred('medium');
+}
+
+/* ══════════════════════════════════
+   HELPERS
+══════════════════════════════════ */
+function pairs(arr){
+  const res=[];
+  for(let i=0;i<arr.length;i++)
+    for(let j=i+1;j<arr.length;j++) res.push([i,j]);
+  return res;
+}
+
+function matchId(group,round,idx){ return `${group}_${round}_${idx}`; }
+
+function getProtocol(mid,pa,pb){
+  if(!protocols[mid]) protocols[mid]={pa,pb,sets:Array.from({length:5},()=>Array(6).fill(''))};
+  return protocols[mid];
+}
+
+// returns {setsA, setsB, won} from stored protocol
+function calcMatch(mid){
+  const p = protocols[mid];
+  if(!p) return {setsA:0,setsB:0,won:null};
+  let sA=0,sB=0;
+  for(let s=0;s<5;s++){
+    const row=p.sets[s];
+    const sumA=(parseInt(row[0])||0)+(parseInt(row[1])||0)+(parseInt(row[2])||0);
+    const sumB=(parseInt(row[3])||0)+(parseInt(row[4])||0)+(parseInt(row[5])||0);
+    const played = row.some(v=>v!=='');
+    if(!played) continue;
+    if(sumA>sumB) sA++;
+    else if(sumB>sumA) sB++;
+    if(sA===3||sB===3) break;
+  }
+  const won = sA===3?'a':sB===3?'b':null;
+  return {setsA:sA,setsB:sB,won};
+}
+
+/* ══════════════════════════════════
+   BUILD MATCH LIST
+══════════════════════════════════ */
+function buildMatchList(cardId, group, players, onchangeGroup){
+  const card = document.getElementById(cardId);
+  card.innerHTML='';
+  const ps = pairs(players);
+  for(let r=0;r<2;r++){
+    const lbl=document.createElement('div');
+    lbl.className='round-lbl';
+    lbl.textContent='Круг '+(r+1);
+    card.appendChild(lbl);
+    ps.forEach((pair,idx)=>{
+      const mid = matchId(group,r,idx);
+      const pa = players[pair[0]], pb = players[pair[1]];
+      const row = document.createElement('div');
+      row.className='match-item';
+      row.id='mi_'+mid;
+      row.onclick=()=>openProtocol(group,mid,pa,pb,onchangeGroup);
+      row.innerHTML=`<div class="mp" id="mpa_${mid}">${pa}</div>
+        <div class="ms" id="ms_${mid}">— : —</div>
+        <div class="mp r" id="mpb_${mid}">${pb}</div>
+        <div class="arrow">›</div>`;
+      card.appendChild(row);
+      refreshMatchScore(mid);
+    });
+  }
+}
+
+function refreshMatchScore(mid){
+  const el = document.getElementById('ms_'+mid);
+  if(!el) return;
+  const {setsA,setsB,won} = calcMatch(mid);
+  const hasData = protocols[mid]?.sets.some(r=>r.some(v=>v!==''));
+  el.textContent = hasData ? `${setsA} : ${setsB}` : '— : —';
+  el.style.color = won ? (won==='a'?'var(--green)':'var(--red)') : 'var(--accent)';
+}
+
+/* ══════════════════════════════════
+   PROTOCOL MODAL
+══════════════════════════════════ */
+function openProtocol(group, mid, pa, pb, onchangeGroup){
+  modalCtx = {group,mid,pa,pb,onchangeGroup};
+  document.getElementById('modal-p1').textContent = pa;
+  document.getElementById('modal-p2').textContent = pb;
+  document.getElementById('modal-title').textContent = 'Протокол матча';
+  renderSetsTable(pa, pb);
+  document.getElementById('modal-overlay').classList.add('open');
+  if(tg) tg.HapticFeedback?.impactOccurred('light');
+}
+
+// special variant for finals
+function openProtocol(group, mid, pa, pb, onchangeGroup){
+  modalCtx = {group,mid,pa,pb,onchangeGroup};
+  document.getElementById('modal-p1').textContent = pa;
+  document.getElementById('modal-p2').textContent = pb;
+  document.getElementById('modal-title').textContent = 'Протокол матча';
+  renderSetsTable(pa, pb);
+  document.getElementById('modal-overlay').classList.add('open');
+  if(tg) tg.HapticFeedback?.impactOccurred('light');
+}
+
+function closeProtocol(){
+  document.getElementById('modal-overlay').classList.remove('open');
+  if(!modalCtx) return;
+  const {mid,onchangeGroup} = modalCtx;
+  refreshMatchScore(mid);
+  if(onchangeGroup==='g1') refreshStandings1();
+  else if(onchangeGroup==='g2') refreshStandings2();
+  else if(onchangeGroup==='final') refreshFinals();
+  modalCtx=null;
+}
+
+function renderSetsTable(pa, pb){
+  if(!modalCtx) return;
+  const {mid} = modalCtx;
+  const proto = getProtocol(mid, pa, pb);
+  const {setsA,setsB,won} = calcMatch(mid);
+
+  const tbl = document.getElementById('sets-table');
+  tbl.innerHTML=`<thead><tr>
+    <th class="L">Сет</th>
+    <th colspan="3">${pa}</th>
+    <th colspan="3">${pb}</th>
+    <th>Итог</th>
+  </tr></thead><tbody id="sets-tbody"></tbody>`;
+
+  const tbody = document.getElementById('sets-tbody');
+  let wA=0,wB=0;
+  for(let s=0;s<5;s++){
+    const row=proto.sets[s];
+    const sumA=(parseInt(row[0])||0)+(parseInt(row[1])||0)+(parseInt(row[2])||0);
+    const sumB=(parseInt(row[3])||0)+(parseInt(row[4])||0)+(parseInt(row[5])||0);
+    const played=row.some(v=>v!=='');
+    const setWon = played?(sumA>sumB?'a':sumB>sumA?'b':null):null;
+    if(setWon==='a') wA++; else if(setWon==='b') wB++;
+
+    // disable set if match already decided
+    const matchDone = wA>=3||wB>=3;
+    // figure if this specific set should be locked (match decided before this set)
+    let lockedBefore=false;
+    {let tA=0,tB=0;
+     for(let k=0;k<s;k++){
+       const rk=proto.sets[k];
+       const sA2=(parseInt(rk[0])||0)+(parseInt(rk[1])||0)+(parseInt(rk[2])||0);
+       const sB2=(parseInt(rk[3])||0)+(parseInt(rk[4])||0)+(parseInt(rk[5])||0);
+       if(rk.some(v=>v!=='')){if(sA2>sB2)tA++;else if(sB2>sA2)tB++;}
+     }
+     if(tA>=3||tB>=3) lockedBefore=true;
+    }
+
+    const tr = document.createElement('tr');
+    if(lockedBefore) tr.className='set-row-disabled';
+    else if(setWon==='a') tr.className='set-row-win-a';
+    else if(setWon==='b') tr.className='set-row-win-b';
+
+    let winCell='';
+    if(played&&setWon==='a') winCell=`<span class="set-winner sw-a">${pa.split(' ')[0]}</span>`;
+    else if(played&&setWon==='b') winCell=`<span class="set-winner sw-b">${pb.split(' ')[0]}</span>`;
+    else if(played) winCell='—';
+
+    const inp=(si,di)=>{
+      const val=row[di]===''?'':row[di];
+      const dis=lockedBefore?'disabled':'';
+      return `<input type="number" class="throw-inp" min="0" max="180" value="${val}" placeholder="0"
+        ${dis} oninput="updateThrow(${s},${di},this.value)">`;
+    };
+
+    tr.innerHTML=`<td class="L">Сет ${s+1}</td>
+      <td>${inp(s,0)}</td><td>${inp(s,1)}</td><td>${inp(s,2)}</td>
+      <td>${inp(s,3)}</td><td>${inp(s,4)}</td><td>${inp(s,5)}</td>
+      <td>${winCell}</td>`;
+    tbody.appendChild(tr);
+  }
+
+  // result badge
+  const rb = document.getElementById('modal-result');
+  if(won){
+    const winner = won==='a'?pa:pb;
+    const score = won==='a'?`${wA+( won==='a'?0:0)}:${setsB}`:`${setsA}:${wB+(won==='b'?0:0)}`;
+    rb.textContent = `Победитель: ${winner}  •  ${setsA} : ${setsB}`;
+    rb.style.color='var(--accent)';
+  } else {
+    rb.textContent = `Счёт по сетам: ${setsA} : ${setsB}`;
+    rb.style.color='var(--hint)';
+  }
+}
+
+function updateThrow(setIdx, throwIdx, val){
+  if(!modalCtx) return;
+  const {mid,pa,pb} = modalCtx;
+  const proto = getProtocol(mid,pa,pb);
+  proto.sets[setIdx][throwIdx] = val===''?'':parseInt(val)||0;
+  renderSetsTable(pa,pb);
+}
+
+/* ══════════════════════════════════
+   STANDINGS
+══════════════════════════════════ */
+function getStats(players, group){
+  const ps=pairs(players);
+  const stats=players.map(p=>({name:p,w:0,l:0,pts:0}));
+  for(let r=0;r<2;r++){
+    ps.forEach((pair,idx)=>{
+      const mid=matchId(group,r,idx);
+      const {won}=calcMatch(mid);
+      if(won==='a'){stats[pair[0]].w++;stats[pair[1]].l++;stats[pair[0]].pts+=3;stats[pair[1]].pts+=1;}
+      else if(won==='b'){stats[pair[1]].w++;stats[pair[0]].l++;stats[pair[1]].pts+=3;stats[pair[0]].pts+=1;}
+    });
+  }
+  return stats;
+}
+
+function refreshStandings1(){
+  const stats=getStats(PLAYERS,'g1');
+  const sorted=[...stats].sort((a,b)=>b.pts-a.pts||(b.w-a.w));
+  const tbody=document.getElementById('standings1-body');
+  tbody.innerHTML='';
+  sorted.forEach((s,i)=>{
+    const adv=i<4;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td class="L s-pos">${i+1}</td>
+      <td class="L s-name ${!adv?'s-out':''}">${s.name}</td>
+      <td>${s.w+s.l}</td><td>${s.w}</td><td>${s.l}</td>
+      <td class="s-pts">${s.pts}</td>
+      <td>${adv?'<span class="badge b-adv">→ Этап 2</span>':'<span class="badge b-out">Выбывает</span>'}</td>`;
+    tbody.appendChild(tr);
+  });
+  g2players=sorted.slice(0,4).map(s=>s.name);
+  if(started) buildMatchList('matches2-card','g2',g2players,'g2');
+  refreshStandings2();
+}
+
+function refreshStandings2(){
+  const players=g2players.length?g2players:['—','—','—','—'];
+  const stats=getStats(players,'g2');
+  const sorted=[...stats].sort((a,b)=>b.pts-a.pts||(b.w-a.w));
+  const tbody=document.getElementById('standings2-body');
+  tbody.innerHTML='';
+  sorted.forEach((s,i)=>{
+    const top2=i<2;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td class="L s-pos">${i+1}</td>
+      <td class="L s-name">${s.name}</td>
+      <td>${s.w+s.l}</td><td>${s.w}</td><td>${s.l}</td>
+      <td class="s-pts">${s.pts}</td>
+      <td>${top2?'<span class="badge b-gold">Финал 1–2</span>':'<span class="badge b-bronze">Матч 3–4</span>'}</td>`;
+    tbody.appendChild(tr);
+  });
+  // update finals player names
+  document.getElementById('f1p1').textContent=sorted[0]?.name||'—';
+  document.getElementById('f1p2').textContent=sorted[1]?.name||'—';
+  document.getElementById('f2p1').textContent=sorted[2]?.name||'—';
+  document.getElementById('f2p2').textContent=sorted[3]?.name||'—';
+  // wire up final match items
+  const f1pa=sorted[0]?.name||'—', f1pb=sorted[1]?.name||'—';
+  const f2pa=sorted[2]?.name||'—', f2pb=sorted[3]?.name||'—';
+  document.querySelector('#final1-card .match-item').onclick=()=>openProtocol('final','f1',f1pa,f1pb,'final');
+  document.querySelector('#final2-card .match-item').onclick=()=>openProtocol('final','f2',f2pa,f2pb,'final');
+  refreshFinalScores();
+}
+
+function refreshFinalScores(){
+  ['f1','f2'].forEach(mid=>{
+    const {setsA,setsB,won}=calcMatch(mid);
+    const el=document.getElementById(mid+'score');
+    if(!el) return;
+    const hasData=protocols[mid]?.sets.some(r=>r.some(v=>v!==''));
+    el.textContent=hasData?`${setsA} : ${setsB}`:'— : —';
+    el.style.color=won?'var(--green)':'var(--accent)';
+  });
+  refreshFinals();
+}
+
+function refreshFinals(){
+  const {won:w1}=calcMatch('f1');
+  const {won:w2}=calcMatch('f2');
+  refreshFinalScores();
+  const p=[
+    document.getElementById('f1p1').textContent,
+    document.getElementById('f1p2').textContent,
+    document.getElementById('f2p1').textContent,
+    document.getElementById('f2p2').textContent,
+  ];
+  const places=[null,null,null,null];
+  if(w1){places[0]=w1==='a'?p[0]:p[1];places[1]=w1==='a'?p[1]:p[0];}
+  if(w2){places[2]=w2==='a'?p[2]:p[3];places[3]=w2==='a'?p[3]:p[2];}
+  const res=document.getElementById('final-results');
+  if(places.every(x=>x===null)){res.innerHTML='<div class="empty-hint">Сыграйте финальные матчи</div>';return;}
+  const medals=['🥇','🥈','🥉','4️⃣'];
+  res.innerHTML=places.map((name,i)=>`<div class="result-row"><div class="medal">${medals[i]}</div><div class="result-name">${name||'—'}</div></div>`).join('');
+  if(places.every(x=>x!==null)&&tg){
+    tg.HapticFeedback?.notificationOccurred('success');
+  }
+}
+
+/* ══════════════════════════════════
+   PDF EXPORT
+══════════════════════════════════ */
+function exportPDF(){
+  if(!modalCtx) return;
+  const {mid,pa,pb} = modalCtx;
+  const proto = getProtocol(mid,pa,pb);
+  const {setsA,setsB,won} = calcMatch(mid);
+
+  const {jsPDF} = window.jspdf;
+  const doc = new jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+
+  // fonts & colors
+  const W=210, margin=14;
+  let y=margin;
+
+  // header
+  doc.setFillColor(51,144,236);
+  doc.rect(0,0,W,22,'F');
+  doc.setTextColor(255,255,255);
+  doc.setFontSize(14);
+  doc.setFont('helvetica','bold');
+  doc.text('ПРОТОКОЛ МАТЧА — ДАРТС', W/2, 13, {align:'center'});
+  y=30;
+
+  // players
+  doc.setTextColor(30,30,30);
+  doc.setFontSize(13);
+  doc.setFont('helvetica','bold');
+  doc.text(pa, margin, y);
+  doc.setFont('helvetica','normal');
+  doc.setFontSize(11);
+  doc.setTextColor(100,100,100);
+  doc.text('vs', W/2, y, {align:'center'});
+  doc.setFontSize(13);
+  doc.setFont('helvetica','bold');
+  doc.setTextColor(30,30,30);
+  doc.text(pb, W-margin, y, {align:'right'});
+  y+=8;
+
+  // result line
+  doc.setFontSize(11);
+  doc.setFont('helvetica','normal');
+  doc.setTextColor(80,80,80);
+  const resultTxt = won
+    ? `Победитель: ${won==='a'?pa:pb}   Счёт: ${setsA} : ${setsB}`
+    : `Счёт по сетам: ${setsA} : ${setsB} (матч не завершён)`;
+  doc.text(resultTxt, W/2, y, {align:'center'});
+  y+=10;
+
+  // divider
+  doc.setDrawColor(200,200,200);
+  doc.line(margin,y,W-margin,y);
+  y+=7;
+
+  // table header
+  const cols=[margin, 30, 62, 82, 102, 134, 154, 174];
+  const colW=[14, 30, 18, 18, 30, 18, 18, 20];
+  doc.setFillColor(240,242,245);
+  doc.rect(margin,y-5,W-2*margin,8,'F');
+  doc.setFontSize(9);
+  doc.setFont('helvetica','bold');
+  doc.setTextColor(80,80,80);
+  const headers=['Сет', pa+' (броски)', '','Сумма', pb+' (броски)', '', 'Сумма','Победитель'];
+  // simplified header row
+  const hx=[margin+2,36,56,76,96,116,136,162];
+  doc.text('Сет',hx[0],y);
+  doc.text(pa,hx[1],y);
+  doc.text('Итог',hx[3]-2,y);
+  doc.text(pb,hx[4],y);
+  doc.text('Итог',hx[6]-2,y);
+  doc.text('Победитель',hx[7],y);
+  y+=7;
+
+  // table rows
+  doc.setFont('helvetica','normal');
+  let wA=0,wB=0;
+  for(let s=0;s<5;s++){
+    const row=proto.sets[s];
+    const sumA=(parseInt(row[0])||0)+(parseInt(row[1])||0)+(parseInt(row[2])||0);
+    const sumB=(parseInt(row[3])||0)+(parseInt(row[4])||0)+(parseInt(row[5])||0);
+    const played=row.some(v=>v!=='');
+
+    // check if locked
+    let tA2=0,tB2=0;
+    for(let k=0;k<s;k++){
+      const rk=proto.sets[k];
+      const sA2=(parseInt(rk[0])||0)+(parseInt(rk[1])||0)+(parseInt(rk[2])||0);
+      const sB2=(parseInt(rk[3])||0)+(parseInt(rk[4])||0)+(parseInt(rk[5])||0);
+      if(rk.some(v=>v!=='')){if(sA2>sB2)tA2++;else if(sB2>sA2)tB2++;}
+    }
+    const locked=tA2>=3||tB2>=3;
+
+    if(s%2===0) {
+      doc.setFillColor(248,249,250);
+      doc.rect(margin,y-4,W-2*margin,8,'F');
+    }
+
+    if(locked){
+      doc.setTextColor(180,180,180);
+    } else {
+      doc.setTextColor(40,40,40);
+    }
+
+    doc.setFontSize(10);
+    doc.text(`${s+1}`,hx[0],y);
+
+    const t=(v)=>v===''||v===0?'—':`${v}`;
+    doc.text(`${t(row[0])}  ${t(row[1])}  ${t(row[2])}`,hx[1],y);
+    doc.setFont('helvetica','bold');
+    doc.text(played?`${sumA}`:'—',hx[3],y);
+    doc.setFont('helvetica','normal');
+    doc.text(`${t(row[3])}  ${t(row[4])}  ${t(row[5])}`,hx[4],y);
+    doc.setFont('helvetica','bold');
+    doc.text(played?`${sumB}`:'—',hx[6],y);
+    doc.setFont('helvetica','normal');
+
+    let winnerName='—';
+    if(played&&!locked){
+      if(sumA>sumB){winnerName=pa;wA++;}
+      else if(sumB>sumA){winnerName=pb;wB++;}
+    }
+    doc.setTextColor(sumA>sumB&&played&&!locked?30:sumB>sumA&&played&&!locked?192:120,
+                     sumA>sumB&&played&&!locked?140:30,30);
+    doc.text(winnerName,hx[7],y);
+    y+=9;
+    doc.setTextColor(40,40,40);
+  }
+
+  y+=4;
+  doc.setDrawColor(200,200,200);
+  doc.line(margin,y,W-margin,y);
+  y+=8;
+
+  // final result
+  doc.setFontSize(12);
+  doc.setFont('helvetica','bold');
+  doc.setTextColor(51,144,236);
+  doc.text(resultTxt, W/2, y, {align:'center'});
+
+  // footer
+  doc.setFontSize(8);
+  doc.setFont('helvetica','normal');
+  doc.setTextColor(160,160,160);
+  doc.text(`Сформировано: ${new Date().toLocaleString('ru-RU')}`, margin, 287);
+
+  // save
+  const safeName = (s)=>s.replace(/[^a-zA-Zа-яА-Я0-9]/g,'_');
+  doc.save(`protocol_${safeName(pa)}_vs_${safeName(pb)}.pdf`);
+
+  if(tg) tg.HapticFeedback?.notificationOccurred('success');
+}
+
+/* ══════════════════════════════════
+   TABS
+══════════════════════════════════ */
+function showStage(n){
+  document.querySelectorAll('.stage').forEach((s,i)=>{s.className='stage'+(i===n?' visible':'');});
+  document.querySelectorAll('.tab').forEach((t,i)=>{t.className='tab'+(i===n?' active':'');});
+}
+
+/* ══════════════════════════════════
+   INIT
+══════════════════════════════════ */
+renderPlayersEdit();
+buildMatchList('matches1-card','g1',PLAYERS,'g1');
+buildMatchList('matches2-card','g2',['—','—','—','—'],'g2');
+</script>
+</body>
+</html>
